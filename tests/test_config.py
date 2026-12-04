@@ -41,6 +41,20 @@ class TestConfig(unittest.TestCase):
         self.assertNotIn("--vision", args)
         self.assertIn("262144", args)
 
+    def test_lib_dir_wires_jpeg_and_webp_env(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ld = Path(td)
+            (ld / "libturbojpeg.so.0").write_bytes(b"")
+            (ld / "libwebpdecoder.so.3").write_bytes(b"")
+            s = config.load(
+                local_path=Path("/nonexistent/local.toml"),
+                environ={"LIB_DIR": str(ld)},
+            )
+            self.assertEqual(config.validate(s), [])
+            env = s.serve_env()
+            self.assertEqual(env["TENSORFOLD_LIBTURBOJPEG"], str(ld / "libturbojpeg.so.0"))
+            self.assertEqual(env["TENSORFOLD_LIBWEBP"], str(ld / "libwebpdecoder.so.3"))
+
     def test_reference_profile_disables_drafts(self) -> None:
         s = config.load(local_path=Path("/nonexistent/local.toml"), environ={"PROFILE": "reference"})
         self.assertEqual(config.validate(s), [])

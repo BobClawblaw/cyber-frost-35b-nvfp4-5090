@@ -7,14 +7,14 @@ DERISKED (DWM + cyber-healed) ModelOpt `MIXED_PRECISION` NVFP4 derivative of
 in host RAM, and 1-layer embedded MTP head) — on a **single 32 GB NVIDIA GeForce RTX 5090 (`sm_120`)** with TensorFold's
 native CUDA engine.
 
-- **Speed (single stream, embedded MTP):** **218–343 tok/s** (~1.7–2.2x over **140–152 tok/s** undrafted): **342.8 tok/s**
-  on single-image OCR, **323.2 tok/s** on 2-image comparison, **309.5 tok/s** on Python code generation, **294.4 tok/s**
-  on thinking-on math, **235–252 tok/s** on technical prose, and **218–241 tok/s** across 16K–197.5K context — with
-  **bit-for-bit greedy parity** against undrafted decode.
+- **Speed (single stream, embedded MTP):** **218–348 tok/s** (~1.7–2.3x over **140–152 tok/s** undrafted): **347.6 tok/s**
+  on WebP OCR, **342.8 tok/s** on PNG OCR, **323.2 tok/s** on 2-image comparison, **293.2 tok/s** on JPEG OCR,
+  **309.5 tok/s** on Python code generation, **294.4 tok/s** on thinking-on math, and **218–241 tok/s** across
+  16K–197.5K context — with **bit-for-bit greedy parity** against undrafted decode.
 - **Vision + Context (default):** ships with **`--vision` enabled** (27-layer BF16 Qwen-VL vision tower, up to 4 images
-  per request) and a **196,608-token (192K)** window in **32 GB VRAM** (`30.17 GiB` peak VRAM at 186.6K combined
-  image+text tokens, 100% multimodal OCR + needle retrieval). Disable vision (`VISION=false CONTEXT=262144`) to unlock
-  the full **262,144-token** text window.
+  per request — **PNG, JPEG, and WebP**) and a **196,608-token (192K)** window in **32 GB VRAM** (`30.17 GiB` peak VRAM
+  at 186.6K combined image+text tokens, 100% multimodal OCR + needle retrieval). Disable vision
+  (`VISION=false CONTEXT=262144`) to unlock the full **262,144-token** text window.
 - **Host-RAM PLE n-gram table:** the 128-shard FP8 PLE table (~19 GiB) does zero matmuls and stays mapped in host RAM
   (`0 GiB` GPU VRAM).
 - **Embedded MTP drafter:** loads `mtp.layers.0.mlp.experts.{gate_up_proj,down_proj}` and packs the 256 draft-only routed
@@ -38,7 +38,8 @@ native CUDA engine.
   page cache).
 - **Disk:** ~50 GB free for `Blackfrost-AI/Cyber-Frost-35B-NVFP4` (46.9 GB / 43.7 GiB) plus the Zig/CUDA build cache.
 - **Toolchain:** [Zig 0.17.0](https://ziglang.org/download/) (pinned in TensorFold's `.zig-version`), CUDA Toolkit 13.x
-  (`nvcc` 13.0–13.3 tested), Python 3.11+ (stdlib only, no pip packages required by `cuda/`), and `huggingface_hub`
+  (`nvcc` 13.0–13.3 tested), `cmake` + C/C++ compiler (for building the pinned `libjpeg-turbo 3.1.4.1` and `libwebp 1.6.0`
+  vision codecs automatically), Python 3.11+ (stdlib only, no pip packages required by `cuda/`), and `huggingface_hub`
   (`hf` / `huggingface-cli`) for downloads.
 
 ## Quick start
@@ -55,7 +56,7 @@ Other commands:
 |---|---|
 | `python3 -m cuda validate` | checks `recipe.toml` + `local.toml` + env overrides without touching disk or network |
 | `python3 -m cuda download` | downloads pinned `Cyber-Frost-35B-NVFP4` + Qwen4 `tokenizer-compat/` and stages symlinked dir |
-| `python3 -m cuda build` | creates a detached checkout/worktree at `8b7bcdd51` under `tf_cache` and runs `zig build native -Dsm=120` |
+| `python3 -m cuda build` | creates a detached checkout/worktree at `8b7bcdd51` under `tf_cache`, runs `zig build native -Dsm=120`, and builds pinned `libjpeg-turbo 3.1.4.1` + `libwebp 1.6.0` into `../lib` |
 | `python3 -m cuda up` | checks free VRAM via `nvidia-smi`, ensures weights & binary, starts the server and waits for `/v1/models` |
 | `python3 -m cuda status` | prints pid, GPU memory usage, and `/v1/models` health |
 | `python3 -m cuda logs [-n 40]` | tails the server log |
@@ -98,13 +99,17 @@ TensorFold `qwen4-35b-5090@8b7bcdd51`, greedy (`temperature=0`):
 ### Default: Vision (`--vision`) + `196,608` context + embedded NVFP4-packed MTP (`TF_FLASHNEXT_CHUNK=512`, `--prompt-cache-gib 0`)
 
 Loading the 27-layer BF16 Qwen-VL vision tower adds **`~1.53 GiB`** (`model 24.75 GiB`, leaving `5.10 GiB` after the
-`1.0 GiB` reserve → `4.99 GiB` for one full **`196,608`-token** window with MTP, `25,982 MiB` idle in `nvidia-smi`).
-PNG images work out of the box; JPEG and WebP inputs require `libturbojpeg.so.0` (`TENSORFOLD_LIBTURBOJPEG`) and
-`libwebpdecoder.so.3` (`TENSORFOLD_LIBWEBP`) respectively.
+`1.0 GiB` reserve → `4.99 GiB` for one full **`196,608`-token** window with MTP, `25,982–26,188 MiB` idle in
+`nvidia-smi`). `python3 -m cuda build` / `up` automatically builds and installs pinned `libjpeg-turbo 3.1.4.1`
+(`libturbojpeg.so.0`) and `libwebp 1.6.0` (`libwebpdecoder.so.3`) into `../lib` next to `tensorfold-native` so **PNG,
+JPEG, and WebP** all work out of the box (or point `[engine].lib_dir` at prebuilt libraries, including optional
+`libtfgrammar.so` from `xgrammar v0.2.8` for structured outputs / `tool_choice="required"`).
 
 | Test | Input | Prompt | Out | TTFT | Decode | Accepted | Peak VRAM | Result |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| `vision-single-ocr` (cold 1st call) | 1× PNG (640×360) | 263 | 46 | `2.910s` | **342.8 tok/s** | 29/31 (93.5%) | 25.6 GiB | **PASS** (shape + verbatim OCR) |
+| `vision-png-ocr` (cold 1st call) | 1× PNG (640×360) | 263 | 46 | `2.910s` | **342.8 tok/s** | 29/31 (93.5%) | 25.6 GiB | **PASS** (red circle + verbatim OCR) |
+| `vision-jpeg-ocr` | 1× JPEG (640×260) | 201 | 49 | **`0.130s`** | **293.2 tok/s** | 28/42 (66.7%) | 25.6 GiB | **PASS** (blue circle + `"JPEG-OK: 4096"`) |
+| `vision-webp-ocr` | 1× WebP (640×260) | 201 | 38 | **`0.060s`** | **347.6 tok/s** | 25/29 (86.2%) | 25.6 GiB | **PASS** (orange square + `"WEBP-OK: 8192"`) |
 | `vision-multi-2img` (warm) | 2× PNG (640×360) | 492 | 256 | **`0.121s`** | **323.2 tok/s** | 161/241 (66.8%) | 25.6 GiB | **PASS** (both shapes + 4 text lines) |
 | `text-parity-aslr` (with `--vision`) | text only | 43 | 187 | `0.021s` | **235.2 tok/s** | 88/141 (62.4%) | 25.6 GiB | **Exact SHA** (`58745ee69e8a`) |
 | `vision-186k-needle` (cold) | 1× PNG (800×240) + ~186K log | 186,591 | 29 | `23.603s` | **237.7 tok/s** | 18/34 (52.9%) | **30.2 GiB** (`1.67 GiB` free) | **PASS** (text key + visual OCR + shape) |
@@ -195,6 +200,8 @@ All keys live in [recipe.toml](recipe.toml) and can be overridden in `local.toml
 | `thinking` | `false` | Default thinking mode (`--no-thinking`; per-request `enable_thinking: true` still works) |
 | `prompt_cache_gib` | `0.0` | Device memory budget for kept prompt states across turns |
 | `sm` | `120` | CUDA target SM (`120` for RTX 5090 / RTX PRO 6000 Blackwell, `121` for GB10) |
+| `build_codecs` | `true` | Automatically build pinned `libjpeg-turbo 3.1.4.1` and `libwebp 1.6.0` into `../lib` when `vision = true` |
+| `lib_dir` | `""` | Optional directory with prebuilt `libturbojpeg.so.0`, `libwebpdecoder.so.3`, and/or `libtfgrammar.so` |
 | `min_vram_mib` | `30000` | Minimum free GPU VRAM checked by `up` via `nvidia-smi` (`0` skips check) |
 
 ## Licenses

@@ -10,6 +10,8 @@
 # nvcc = "/usr/local/cuda-13.3/bin/nvcc"
 # tensorfold_src = "/storage/TensorFold"
 # binary = "/storage/TensorFold-qwen4-35b-5090/zig-out/native/bin/tensorfold-native"
+# lib_dir = ""                   # optional dir holding prebuilt libturbojpeg.so.0, libwebpdecoder.so.3, libtfgrammar.so
+# build_codecs = true            # set false to skip building pinned libjpeg-turbo 3.1.4.1 / libwebp 1.6.0 (PNG still works)
 
 [local]
 host = "127.0.0.1"               # 0.0.0.0 serves the LAN (set api_key unless the LAN is trusted)

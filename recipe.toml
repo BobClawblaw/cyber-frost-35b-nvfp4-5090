@@ -28,6 +28,8 @@ zig = "~/.local/bin/zig"         # Zig 0.17.0 (.zig-version in the checkout)
 nvcc = "/usr/local/cuda/bin/nvcc"
 sm = 120                         # NVIDIA Blackwell RTX 5090 (sm_120); use 121 for DGX Spark GB10
 binary = ""                      # optional prebuilt tensorfold-native to serve with instead of the pinned build
+lib_dir = ""                     # optional dir with prebuilt libturbojpeg.so.0 / libwebpdecoder.so.3 / libtfgrammar.so
+build_codecs = true              # when vision=true, build pinned libjpeg-turbo 3.1.4.1 & libwebp 1.6.0 into ../lib if missing
 
 [local]
 host = "127.0.0.1"

@@ -46,6 +46,8 @@ class Settings:
     nvcc: str = "/usr/local/cuda/bin/nvcc"
     sm: int = 120
     binary: str = ""
+    lib_dir: str = ""
+    build_codecs: bool = True
 
     # [local]
     host: str = "127.0.0.1"
@@ -112,6 +114,12 @@ class Settings:
         if self.chunk > 0:
             env["TF_FLASHNEXT_CHUNK"] = str(self.chunk)
             env["TF_FLASHNEXT_CHUNK_SOLO"] = str(self.chunk)
+        if self.vision and self.lib_dir:
+            ld = self.path(self.lib_dir)
+            if (ld / "libturbojpeg.so.0").is_file():
+                env["TENSORFOLD_LIBTURBOJPEG"] = str(ld / "libturbojpeg.so.0")
+            if (ld / "libwebpdecoder.so.3").is_file():
+                env["TENSORFOLD_LIBWEBP"] = str(ld / "libwebpdecoder.so.3")
         if self.extra_env.strip():
             for token in shlex.split(self.extra_env):
                 if "=" not in token:
