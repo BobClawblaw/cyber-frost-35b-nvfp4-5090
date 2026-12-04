@@ -114,6 +114,32 @@ JPEG, and WebP** all work out of the box (or point `[engine].lib_dir` at prebuil
 | `text-parity-aslr` (with `--vision`) | text only | 43 | 187 | `0.021s` | **235.2 tok/s** | 88/141 (62.4%) | 25.6 GiB | **Exact SHA** (`58745ee69e8a`) |
 | `vision-186k-needle` (cold) | 1× PNG (800×240) + ~186K log | 186,591 | 29 | `23.603s` | **237.7 tok/s** | 18/34 (52.9%) | **30.2 GiB** (`1.67 GiB` free) | **PASS** (text key + visual OCR + shape) |
 
+### Full quality & exactness scorecard (`recipe-harness --plan full`, `196,608` + `--vision`)
+
+Measured end-to-end against the live default systemd server (`bdb3ae0` / `8b7bcdd51`, `25,982 MiB` idle VRAM, 22m 33s total, greedy thinking-off for suite benchmarks):
+
+- **Ruler throughput (`c=1`, `ttft 0.02s`, zero session slowdown):**
+  - Fresh: **`273.2`** prose / **`331.1`** code / **`308.3`** structured / **`303.9`** list tok/s (`2.38 tok/round`, `64%` MTP accepted, `7.8 ms/round`)
+  - After full suite: **`274.5`** prose / **`332.6`** code / **`309.0`** structured / **`300.3`** list tok/s (`2.23 tok/round`, `64%` MTP accepted, `7.3 ms/round`)
+
+| Category | Check | Score | Notes |
+|---|---|---:|---|
+| Exactness | `drafts` | **12/12** | Bit-for-bit identical (`280` drafted vs `156` undrafted tok/s, `1.79×`) |
+| Exactness | `concurrent` | **12/12** | 4 concurrent requests identical to solo |
+| Exactness | `sampling` (harness) | **9/9** | Seeded replies identical on repeat and undrafted, `0` errors |
+| Exactness | `structured` (harness) | **18/18** | `18/18` obey, `12/12` drafted == plain, bad regex → HTTP `400` |
+| Exactness | `tools` (harness) | **5/5** | All 5 tool cases right |
+| Exactness | `behaviour` + `repetition` | **38/38** | `streaming 4/4`, `multiturn 8/8`, `stop 3/3`, `thinking 10/10`, `copy 2/2`, `max-tokens 3/3`, `repetition 8/8` (`0.13%` 4-gram repeat) |
+| Multimodal | `vision` | **12/12** | 100% of visual probes right |
+| Long-Context | `long-context` (to `114K`) | **42/42** | Needles `12/12`, spread facts `10/10` @ `28K`, `57K`, `114K` (`8,039 tok/s` min prefill) |
+| Quality | **GSM8K** | **246/250 (98.4%)** | 1 reply (`#119`) hit suite's `1024`-token cap |
+| Quality | **HumanEval** (pass@1) | **153/164 (93.3%)** | Sandboxed execution |
+| Quality | **MGSM** (8 languages) | **215/240 (89.6%)** | `ru 29`, `zh 28`, `de/es/fr/bn 27`, `ja/sw 25` |
+| Quality | **MMLU** (57 subjects × 6) | **299/342 (87.4%)** | |
+| Quality | **JSON** (suite) | **28/30 (93.3%)** | |
+| Quality | **Tools** (suite) | **53/60 (88.3%)** | |
+| Quality | **IFEval** | **117/150 (78.0%)** | `117/150` loose, `110/150` strict |
+
 ### Optional: Text-only full `262,144` context + embedded NVFP4-packed MTP (`VISION=false CONTEXT=262144`)
 
 Disabling the vision tower frees `~1.53 GiB` (`6.60 GiB` left for streams) so the full **`262,144`-token** window + MTP
