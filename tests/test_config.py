@@ -14,7 +14,8 @@ class TestConfig(unittest.TestCase):
         s = config.load(local_path=Path("/nonexistent/local.toml"), environ={})
         self.assertEqual(config.validate(s), [])
         self.assertEqual(s.repo, "Blackfrost-AI/Cyber-Frost-35B-NVFP4")
-        self.assertEqual(s.context, 262144)
+        self.assertTrue(s.vision)
+        self.assertEqual(s.context, 196608)
         self.assertEqual(s.chunk, 512)
         self.assertEqual(s.sm, 120)
         self.assertTrue(s.effective_drafts)
@@ -22,10 +23,23 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(env["TF_FLASHNEXT_CHUNK"], "512")
         self.assertEqual(env["TF_FLASHNEXT_CHUNK_SOLO"], "512")
         args = s.serve_args()
+        self.assertIn("--vision", args)
         self.assertIn("--context", args)
-        self.assertIn("262144", args)
+        self.assertIn("196608", args)
         self.assertNotIn("--no-drafts", args)
         self.assertIn("--no-thinking", args)
+
+    def test_text_only_262k_override(self) -> None:
+        s = config.load(
+            local_path=Path("/nonexistent/local.toml"),
+            environ={"VISION": "false", "CONTEXT": "262144"},
+        )
+        self.assertEqual(config.validate(s), [])
+        self.assertFalse(s.vision)
+        self.assertEqual(s.context, 262144)
+        args = s.serve_args()
+        self.assertNotIn("--vision", args)
+        self.assertIn("262144", args)
 
     def test_reference_profile_disables_drafts(self) -> None:
         s = config.load(local_path=Path("/nonexistent/local.toml"), environ={"PROFILE": "reference"})

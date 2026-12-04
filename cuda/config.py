@@ -55,7 +55,8 @@ class Settings:
 
     # [serve]
     profile: str = "chat"
-    context: int = 262144
+    vision: bool = True
+    context: int = 196608
     parallel: int = 1
     drafts: bool = True
     chunk: int = 512
@@ -139,6 +140,8 @@ class Settings:
             "--prompt-cache-gib",
             f"{self.prompt_cache_gib:g}",
         ]
+        if self.vision:
+            args.append("--vision")
         if not self.effective_drafts:
             args.append("--no-drafts")
         args.append("--thinking" if self.thinking else "--no-thinking")
@@ -156,10 +159,11 @@ class Settings:
 
     def summary(self) -> str:
         draft_label = "embedded NVFP4-packed MTP" if self.effective_drafts else "off (--no-drafts)"
+        vision_label = "on (--vision)" if self.vision else "off"
         return "\n".join([
             f"model:   {self.repo}@{self.revision[:12]} ({self.served_name})",
             f"engine:  {self.tensorfold_branch}@{self.tensorfold_sha[:12]} (sm_{self.sm})",
-            f"serve:   http://{self.host}:{self.port}/v1  context={self.context}  parallel={self.parallel}  chunk={self.chunk}  drafts={draft_label}",
+            f"serve:   http://{self.host}:{self.port}/v1  context={self.context}  parallel={self.parallel}  chunk={self.chunk}  vision={vision_label}  drafts={draft_label}",
         ])
 
 

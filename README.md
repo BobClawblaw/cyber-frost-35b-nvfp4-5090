@@ -7,11 +7,14 @@ DERISKED (DWM + cyber-healed) ModelOpt `MIXED_PRECISION` NVFP4 derivative of
 in host RAM, and 1-layer embedded MTP head) — on a **single 32 GB NVIDIA GeForce RTX 5090 (`sm_120`)** with TensorFold's
 native CUDA engine.
 
-- **Speed (single stream, embedded MTP):** **218–309 tok/s** (~1.7–2.0x over **140–152 tok/s** undrafted): **309.5 tok/s**
-  on Python code generation, **294.4 tok/s** on thinking-on math, **251.8 tok/s** on technical prose, and **218–241 tok/s**
-  across 16K–197.5K context — with **bit-for-bit greedy parity** against undrafted decode.
-- **Context:** full **262,144-token** window in **32 GB VRAM** (~29.0 GiB peak VRAM at 197.5K live tokens, BF16 KV cache,
-  100% needle-in-a-haystack retrieval verified at 16K, 64K, 128K, and 197.5K tokens).
+- **Speed (single stream, embedded MTP):** **218–343 tok/s** (~1.7–2.2x over **140–152 tok/s** undrafted): **342.8 tok/s**
+  on single-image OCR, **323.2 tok/s** on 2-image comparison, **309.5 tok/s** on Python code generation, **294.4 tok/s**
+  on thinking-on math, **235–252 tok/s** on technical prose, and **218–241 tok/s** across 16K–197.5K context — with
+  **bit-for-bit greedy parity** against undrafted decode.
+- **Vision + Context (default):** ships with **`--vision` enabled** (27-layer BF16 Qwen-VL vision tower, up to 4 images
+  per request) and a **196,608-token (192K)** window in **32 GB VRAM** (`30.17 GiB` peak VRAM at 186.6K combined
+  image+text tokens, 100% multimodal OCR + needle retrieval). Disable vision (`VISION=false CONTEXT=262144`) to unlock
+  the full **262,144-token** text window.
 - **Host-RAM PLE n-gram table:** the 128-shard FP8 PLE table (~19 GiB) does zero matmuls and stays mapped in host RAM
   (`0 GiB` GPU VRAM).
 - **Embedded MTP drafter:** loads `mtp.layers.0.mlp.experts.{gate_up_proj,down_proj}` and packs the 256 draft-only routed
@@ -92,7 +95,28 @@ Measured on **1× NVIDIA GeForce RTX 5090 (32,607 MiB VRAM, `sm_120`, driver `61
 Linux x86_64, Zig `0.17.0`, CUDA `13.3` (`nvcc 13.3.73`), serving `Blackfrost-AI/Cyber-Frost-35B-NVFP4@a7a2126a2034`,
 TensorFold `qwen4-35b-5090@8b7bcdd51`, greedy (`temperature=0`):
 
-### 262,144 context + embedded NVFP4-packed MTP (`TF_FLASHNEXT_CHUNK=512`, `--prompt-cache-gib 0`)
+### Default: Vision (`--vision`) + `196,608` context + embedded NVFP4-packed MTP (`TF_FLASHNEXT_CHUNK=512`, `--prompt-cache-gib 0`)
+
+Loading the 27-layer BF16 Qwen-VL vision tower adds **`~1.53 GiB`** (`model 24.75 GiB`, leaving `5.10 GiB` after the
+`1.0 GiB` reserve → `4.99 GiB` for one full **`196,608`-token** window with MTP, `25,982 MiB` idle in `nvidia-smi`).
+PNG images work out of the box; JPEG and WebP inputs require `libturbojpeg.so.0` (`TENSORFOLD_LIBTURBOJPEG`) and
+`libwebpdecoder.so.3` (`TENSORFOLD_LIBWEBP`) respectively.
+
+| Test | Input | Prompt | Out | TTFT | Decode | Accepted | Peak VRAM | Result |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| `vision-single-ocr` (cold 1st call) | 1× PNG (640×360) | 263 | 46 | `2.910s` | **342.8 tok/s** | 29/31 (93.5%) | 25.6 GiB | **PASS** (shape + verbatim OCR) |
+| `vision-multi-2img` (warm) | 2× PNG (640×360) | 492 | 256 | **`0.121s`** | **323.2 tok/s** | 161/241 (66.8%) | 25.6 GiB | **PASS** (both shapes + 4 text lines) |
+| `text-parity-aslr` (with `--vision`) | text only | 43 | 187 | `0.021s` | **235.2 tok/s** | 88/141 (62.4%) | 25.6 GiB | **Exact SHA** (`58745ee69e8a`) |
+| `vision-186k-needle` (cold) | 1× PNG (800×240) + ~186K log | 186,591 | 29 | `23.603s` | **237.7 tok/s** | 18/34 (52.9%) | **30.2 GiB** (`1.67 GiB` free) | **PASS** (text key + visual OCR + shape) |
+
+### Optional: Text-only full `262,144` context + embedded NVFP4-packed MTP (`VISION=false CONTEXT=262144`)
+
+Disabling the vision tower frees `~1.53 GiB` (`6.60 GiB` left for streams) so the full **`262,144`-token** window + MTP
+fits in 32 GB VRAM:
+
+```sh
+VISION=false CONTEXT=262144 python3 -m cuda up
+```
 
 | Test | Prompt | Out | TTFT | Prefill | Decode | Accepted | Needle | Peak VRAM |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -111,24 +135,21 @@ TensorFold `qwen4-35b-5090@8b7bcdd51`, greedy (`temperature=0`):
 | ASLR/DEP (`187` tok) | 151.5 tok/s | 236.4 tok/s (86/143) | **251.8 tok/s** (88/141) | `58745ee69e8a` (identical) |
 | Red-Black Tree (`512` tok) | ~152 tok/s | 291.6 tok/s (306/445) | **309.5 tok/s** (308/455) | `180439bb7d63` (identical) |
 
-### Optional: 2 concurrent streams (`122,880` context each + embedded MTP)
+### Optional: 2 concurrent streams (`122,880` text-only or `90,112` with vision)
 
-This recipe ships with **single-user `262,144` context by default** (`parallel = 1`, `context = 262144`). Because
-Flash Next CUDA uses BF16 KV caches (`~25.4 KiB/token` + `204 MiB` fixed state per stream with MTP), two simultaneous
-`262K` streams (`2 × 6.56 GiB`) exceed the `6.60 GiB` stream budget left on a 32 GB RTX 5090 after model weights
-(`23.22 GiB`) and the `1.0 GiB` reserve.
+This recipe ships with **single-user `196,608` context + vision by default** (`vision = true`, `parallel = 1`,
+`context = 196608`). Because Flash Next CUDA uses BF16 KV caches (`~25.4 KiB/token` + `204 MiB` fixed state per stream
+with MTP), two simultaneous `262K` or `196K` streams exceed the stream budget left on a 32 GB RTX 5090.
 
-If you want **2 simultaneous connections** on one 32 GB RTX 5090 with embedded NVFP4-MTP still enabled, lower context
-to **`122,880`** (`120K` per stream, `245,760` combined — `2 × 3.18 GiB = 6.36 GiB <= 6.60 GiB`):
+For **2 simultaneous connections** with embedded NVFP4-MTP still enabled:
+- **Text-only (`2 × 122,880` = `245,760` combined, `2 × 3.18 GiB <= 6.60 GiB`):** `VISION=false CONTEXT=122880 PARALLEL=2 python3 -m cuda up`
+- **With vision (`2 × 90,112` = `180,224` combined, `<= 5.10 GiB`):** `CONTEXT=90112 PARALLEL=2 python3 -m cuda up`
 
-```sh
-CONTEXT=122880 PARALLEL=2 python3 -m cuda up
-```
-
-Or in `local.toml`:
+Or in `local.toml` (text-only 2-stream):
 
 ```toml
 [serve]
+vision = false
 context = 122880
 parallel = 2
 ```
@@ -165,8 +186,9 @@ All keys live in [recipe.toml](recipe.toml) and can be overridden in `local.toml
 
 | Key | Default | Meaning |
 |---|---|---|
-| `context` | `262144` | Context window in tokens (`1` to `262144`) |
-| `parallel` | `1` | Concurrent request streams (`1` ships default for full 262K + MTP; set `2` with `context = 122880` for 2 concurrent streams on 32 GB) |
+| `vision` | `true` | Load the 27-layer BF16 Qwen-VL vision tower (`--vision`, ~1.53 GiB VRAM, up to 4 images/request); set `false` for full 262K text context |
+| `context` | `196608` | Context window in tokens (`1` to `262144`; `196608` fits 32 GB RTX 5090 with `--vision` + MTP) |
+| `parallel` | `1` | Concurrent request streams (`1` ships default for 192K + vision + MTP; set `2` with `context = 90112` or `vision = false, context = 122880`) |
 | `profile` | `"chat"` | `"chat"` (embedded MTP drafts) or `"reference"` (`--no-drafts`) |
 | `drafts` | `true` | Enable embedded 1-layer MTP drafting |
 | `chunk` | `512` | `TF_FLASHNEXT_CHUNK` / `TF_FLASHNEXT_CHUNK_SOLO` prefill pass width |

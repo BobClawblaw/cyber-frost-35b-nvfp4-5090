@@ -16,12 +16,17 @@ host = "127.0.0.1"               # 0.0.0.0 serves the LAN (set api_key unless th
 port = 30000
 
 [serve]
-# Default: single-user full 262,144-token context with embedded MTP (fits 32 GB RTX 5090 with chunk = 512, prompt_cache_gib = 0)
+# Default: single-user 196,608-token (192K) context with vision (--vision) + embedded MTP on 32 GB RTX 5090:
+# vision = true
+# context = 196608
+# parallel = 1
+# Optional text-only full 262,144-token context (frees ~1.53 GiB vision tower VRAM):
+# vision = false
 # context = 262144
 # parallel = 1
-# Optional 2-stream concurrent mode on 32 GB RTX 5090 (~120K per stream, 245K combined, MTP still on):
-# context = 122880
-# parallel = 2
+# Optional 2-stream concurrent mode on 32 GB RTX 5090 (MTP still on):
+#   text-only: vision = false, context = 122880, parallel = 2
+#   with vision: vision = true, context = 90112, parallel = 2
 # chunk = 512                    # bump to 1024 or 2048 for faster prefill if lowering context to 131072 / 65536
 # prompt_cache_gib = 0.0         # set 1.0 at <=131072 context (single stream) to cache prompt prefixes across turns
 # thinking = true
