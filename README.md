@@ -111,6 +111,39 @@ TensorFold `qwen4-35b-5090@8b7bcdd51`, greedy (`temperature=0`):
 | ASLR/DEP (`187` tok) | 151.5 tok/s | 236.4 tok/s (86/143) | **251.8 tok/s** (88/141) | `58745ee69e8a` (identical) |
 | Red-Black Tree (`512` tok) | ~152 tok/s | 291.6 tok/s (306/445) | **309.5 tok/s** (308/455) | `180439bb7d63` (identical) |
 
+### Optional: 2 concurrent streams (`122,880` context each + embedded MTP)
+
+This recipe ships with **single-user `262,144` context by default** (`parallel = 1`, `context = 262144`). Because
+Flash Next CUDA uses BF16 KV caches (`~25.4 KiB/token` + `204 MiB` fixed state per stream with MTP), two simultaneous
+`262K` streams (`2 × 6.56 GiB`) exceed the `6.60 GiB` stream budget left on a 32 GB RTX 5090 after model weights
+(`23.22 GiB`) and the `1.0 GiB` reserve.
+
+If you want **2 simultaneous connections** on one 32 GB RTX 5090 with embedded NVFP4-MTP still enabled, lower context
+to **`122,880`** (`120K` per stream, `245,760` combined — `2 × 3.18 GiB = 6.36 GiB <= 6.60 GiB`):
+
+```sh
+CONTEXT=122880 PARALLEL=2 python3 -m cuda up
+```
+
+Or in `local.toml`:
+
+```toml
+[serve]
+context = 122880
+parallel = 2
+```
+
+Verified concurrent 2-connection stress tests on the same RTX 5090 (`temperature=0`, `TF_FLASHNEXT_CHUNK=512`,
+`--prompt-cache-gib 0`, `24,412 MiB` idle VRAM):
+
+| Test | Prompts (per stream) | Out (per stream) | Per-Stream Decode | Combined / Notes | MTP Accepted | Peak VRAM | Result |
+|---|---:|---:|---:|---|---:|---:|---|
+| Parity overlap (ASLR + RBTree) | 43 + 47 | 187 + 512 | `219.4` / `303.8 tok/s` | `397.7 tok/s` wall (`0.83s` overlap, `queued=0.000s`) | 88/141 (62%) / 308/447 (69%) | 24.3 GiB | **Exact solo SHA** (`58745ee69e8a`, `180439bb7d63`) |
+| Sustained 512 + 512 decode | 46 + 47 | 512 + 512 | `270.1` / `252.8 tok/s` | **`495.9 tok/s` aggregate** (`1.87s` overlap, `508 tok/s` peak) | 313/433 (72%) / 295/433 (68%) | 24.3 GiB | **PASS** |
+| Mid-long concurrent needles | 55,815 + 55,815 (`111.6K`) | 13 + 13 | `68.3` (during prefill) / `241.1 tok/s` | `ttft 7.4s / 13.3s` | 7/22 / 8/22 | 27.1 GiB | **2/2 PASS** |
+| Long concurrent needles | 94,157 + 94,157 (`188.3K`) | 13 + 13 | `108.9` (during prefill) / `238.5 tok/s` | `ttft 12.7s / 22.8s` | 8/21 / 8/23 | 29.0 GiB | **2/2 PASS** |
+| Near-cap + 256-tok decode | 117,656 + 117,657 (**`235.3K`**) | 256 + 256 | `65.2` (while s2 prefills) / **`223.1 tok/s`** | `ttft 16.1s / 30.0s`, `wall 31.1s` | 134/197 (68%) / 126/195 (65%) | **30.1 GiB** (`1.75 GiB` free) | **2/2 PASS** |
+
 ### Undrafted baseline (`--no-drafts`, `65,536` context, default `8192` solo chunk, `--prompt-cache-gib 1`)
 
 | Test | Prompt | Out | TTFT | Prefill | Decode | Needle | Peak VRAM |
@@ -133,7 +166,7 @@ All keys live in [recipe.toml](recipe.toml) and can be overridden in `local.toml
 | Key | Default | Meaning |
 |---|---|---|
 | `context` | `262144` | Context window in tokens (`1` to `262144`) |
-| `parallel` | `1` | Concurrent request streams (`1` fits 262K + MTP on 32 GB VRAM) |
+| `parallel` | `1` | Concurrent request streams (`1` ships default for full 262K + MTP; set `2` with `context = 122880` for 2 concurrent streams on 32 GB) |
 | `profile` | `"chat"` | `"chat"` (embedded MTP drafts) or `"reference"` (`--no-drafts`) |
 | `drafts` | `true` | Enable embedded 1-layer MTP drafting |
 | `chunk` | `512` | `TF_FLASHNEXT_CHUNK` / `TF_FLASHNEXT_CHUNK_SOLO` prefill pass width |
