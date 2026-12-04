@@ -1,0 +1,14 @@
+This repository's own files (the cuda/ orchestrator, recipe.toml, tests, systemd helper, and documentation) are
+licensed under the MIT License; see LICENSE.
+
+The inference engine built and served by this recipe is TensorFold (https://github.com/ashhart/TensorFold,
+Apache License 2.0, copyright the TensorFold contributors), extended on the `qwen4-35b-5090` branch of
+BobClawblaw/TensorFold (https://github.com/BobClawblaw/TensorFold/tree/qwen4-35b-5090) under the same
+Apache License 2.0; see LICENSES/Apache-2.0.txt.
+
+The default target checkpoint, Blackfrost-AI/Cyber-Frost-35B-NVFP4
+(https://huggingface.co/Blackfrost-AI/Cyber-Frost-35B-NVFP4), is a Domain Weight Modified (DWM), cyber-healed,
+ModelOpt MIXED_PRECISION NVFP4 derivative of Qwen/Qwen4-35B-A3B distributed under the Apache License 2.0.
+The compatibility tokenizer files (`tokenizer.json`, `chat_template.jinja`, `tokenizer_config.json`) are
+fetched directly from Qwen/Qwen4-35B-A3B (https://huggingface.co/Qwen/Qwen4-35B-A3B, Apache License 2.0).
+This recipe downloads both directly from Hugging Face at pinned revisions and never redistributes weights.

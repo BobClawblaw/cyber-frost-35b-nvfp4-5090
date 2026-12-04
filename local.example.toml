@@ -1,0 +1,23 @@
+# Host-specific overrides of recipe.toml (copy to local.toml, which git ignores). Keys go in the same sections.
+
+[model]
+# Point to an already-staged directory (with tokenizer.json symlinked) to skip staging:
+# model_dir = "/storage/cyber-frost-35b-nvfp4"
+
+[engine]
+# Point to your Zig 0.17.0 binary, CUDA nvcc, or an existing TensorFold checkout/binary:
+# zig = "~/.local/bin/zig"
+# nvcc = "/usr/local/cuda-13.3/bin/nvcc"
+# tensorfold_src = "/storage/TensorFold"
+# binary = "/storage/TensorFold-qwen4-35b-5090/zig-out/native/bin/tensorfold-native"
+
+[local]
+host = "127.0.0.1"               # 0.0.0.0 serves the LAN (set api_key unless the LAN is trusted)
+port = 30000
+
+[serve]
+# context = 262144               # 262144 fits 32 GB RTX 5090 with chunk = 512 and prompt_cache_gib = 0
+# chunk = 512                    # bump to 1024 or 2048 for faster prefill if lowering context to 131072 / 65536
+# prompt_cache_gib = 0.0         # set 1.0 at <=131072 context to cache prompt prefixes across turns
+# thinking = true
+# loop_guard = true

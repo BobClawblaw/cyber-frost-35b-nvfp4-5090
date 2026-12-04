@@ -1,0 +1,53 @@
+# Recipe defaults. `local.toml` next to this file overrides them for this host (copy local.example.toml);
+# an upper-case environment variable overrides both (e.g. PORT=8888 CONTEXT=131072 python3 -m cuda up).
+
+[model]
+# Blackfrost-AI's DERISKED (DWM + cyber-healed) ModelOpt MIXED_PRECISION NVFP4 quantization of Qwen/Qwen4-35B-A3B
+# (40 layers: 30 Gated DeltaNet + 10 Qwen Sparse Attention, 256 NVFP4 routed experts top-8, BF16 backbone/attention/
+# shared experts/HC/vision/MTP, 128-shard FP8 PLE n-gram table in host RAM; 43.69 GiB total across 11 shards).
+repo = "Blackfrost-AI/Cyber-Frost-35B-NVFP4"
+revision = "a7a2126a2034453f2ed5df620443c546ef0d7d55"
+served_name = "Cyber-Frost-35B-NVFP4"
+model_dir = ""                   # optional pre-staged checkpoint directory; empty stages the pinned HF snapshots
+
+# Cyber-Frost-35B-NVFP4 ships tiktoken.model without tokenizer.json; TensorFold's native server reads tokenizer.json,
+# chat_template.jinja and tokenizer_config.json from Qwen/Qwen4-35B-A3B's official tokenizer-compat/ directory
+# (same 248,320-token Qwen4 vocabulary, Apache-2.0).
+tokenizer_repo = "Qwen/Qwen4-35B-A3B"
+tokenizer_revision = "849378c8db0d4537b7c6731738147378729d8920"
+tokenizer_subdir = "tokenizer-compat"
+
+[engine]
+# Qwen4-35B-A3B CUDA + NVFP4-packed embedded MTP branch on BobClawblaw/TensorFold
+# (based on upstream ashhart/TensorFold df7412d48).
+tensorfold_repo = "https://github.com/BobClawblaw/TensorFold.git"
+tensorfold_branch = "qwen4-35b-5090"
+tensorfold_sha = "8b7bcdd51ba02948fba71e16e50acd30416e9a66"
+tensorfold_src = ""              # optional local TensorFold checkout; `build` adds a detached worktree under tf_cache
+zig = "~/.local/bin/zig"         # Zig 0.17.0 (.zig-version in the checkout)
+nvcc = "/usr/local/cuda/bin/nvcc"
+sm = 120                         # NVIDIA Blackwell RTX 5090 (sm_120); use 121 for DGX Spark GB10
+binary = ""                      # optional prebuilt tensorfold-native to serve with instead of the pinned build
+
+[local]
+host = "127.0.0.1"
+port = 30000
+hf_cache = "~/.cache/huggingface"
+tf_cache = "~/.cache/tensorfold-cyber-frost-35b-nvfp4"
+
+[serve]
+profile = "chat"                 # chat (embedded MTP drafts) | reference (--no-drafts, plain target decode)
+context = 262144                 # full 262,144-token window (fits 32 GB RTX 5090 with NVFP4-packed MTP + chunk=512)
+parallel = 1                     # 1 stream fits 262k + MTP in 32 GB VRAM (~29.0 GiB peak at 197.5k tokens)
+drafts = true                    # embedded 1-layer MTP head (routed experts packed to NVFP4 on load)
+chunk = 512                      # TF_FLASHNEXT_CHUNK / TF_FLASHNEXT_CHUNK_SOLO (512 saves ~3.5 GiB vs 8192 default)
+thinking = false                 # off by default; requests or THINKING=true can enable reasoning_content
+max_tokens = 32768
+temperature = ""                 # "" lets clients choose (0 for greedy); set "0" to force greedy default
+prompt_cache_gib = 0.0           # 0 maximizes KV headroom at 262k on 32 GB VRAM; raise to 1.0+ at <=131k context
+loop_guard = false
+dashboard = false
+api_key = ""
+extra_args = ""
+extra_env = ""
+min_vram_mib = 30000             # `up` checks free GPU memory via nvidia-smi (0 skips the check)
